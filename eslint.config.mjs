@@ -221,6 +221,7 @@ const CONFIG = defineConfig([
             "collation/no-destructured-parameter": "error",
             "collation/no-inline-export": "error",
             "collation/no-inline-object-type": "error",
+            "collation/prefer-lodash": "error",
             "collation/prefer-native-private-syntax": "error",
             "collation/sort-dependency-list": "error",
             "collation/sort-exports": "error",
