@@ -147,8 +147,23 @@ const CONFIG = defineConfig([
                     null: "ignore",
                 },
             ],
+            "id-length": [
+                "error",
+                {
+                    exceptions: [],
+                    min: 2,
+                    properties: "never",
+                },
+            ],
             "no-console": "error",
+            "no-else-return": [
+                "error",
+                {
+                    allowElseIf: false,
+                },
+            ],
             "no-nested-ternary": "error",
+            "no-new-wrappers": "error",
             "no-useless-rename": "error",
             "no-var": "error",
             "prefer-destructuring": [
