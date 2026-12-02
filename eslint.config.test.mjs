@@ -6,6 +6,15 @@ import { describe, expect, it } from "vitest";
 import tseslint from "typescript-eslint";
 import fullConfig from "./eslint.config.mjs";
 
+// Syntax-only fixtures do not provide a TypeScript program for Lodash checks.
+const disableTypeChecked = {
+    ...tseslint.configs.disableTypeChecked,
+    rules: {
+        ...tseslint.configs.disableTypeChecked.rules,
+        "collation/prefer-lodash": "off",
+    },
+};
+
 // Exercise the spacing blocks from the actual single-file configuration.
 const spacing = fullConfig.filter((entry) =>
     Object.hasOwn(
@@ -491,7 +500,7 @@ describe("eslint config", () => {
             fix: true,
             overrideConfig: [
                 ...fullConfig,
-                tseslint.configs.disableTypeChecked,
+                disableTypeChecked,
                 { rules: { "@typescript-eslint/naming-convention": "off" } },
             ],
         });
@@ -562,12 +571,72 @@ describe("eslint config", () => {
         }
     });
 
+    it.each([
+        { expression: '"" === value', type: "string", method: "isEmpty" },
+        {
+            expression: 'typeof value === "number"',
+            type: "number",
+            method: "isNumber",
+        },
+        {
+            expression: 'typeof value === "string"',
+            type: "string",
+            method: "isString",
+        },
+        {
+            expression: 'typeof value === "boolean"',
+            type: "boolean",
+            method: "isBoolean",
+        },
+        {
+            expression: 'typeof (() => {}) === "function"',
+            type: "unknown",
+            method: "isFunction",
+        },
+    ])("prefers $method by default", async (testCase) => {
+        const [result] = await lintTypedSource(`
+            function check(value: ${testCase.type}) {
+                return ${testCase.expression};
+            }
+
+            export { check };
+        `);
+        const diagnostics = result.messages.filter(
+            (message) => message.ruleId === "collation/prefer-lodash"
+        );
+
+        expect(result.fatalErrorCount).toBe(0);
+        expect(diagnostics).toHaveLength(1);
+        expect(diagnostics[0].severity).toBe(2);
+        expect(diagnostics[0].message).toContain(testCase.method);
+        expect(diagnostics[0].fix.text).toContain('from "lodash"');
+    });
+
+    it("allows destructured arrow callbacks while checking assigned arrows", async () => {
+        const eslint = createBoundaryLinter();
+        const [result] = await eslint.lintText(
+            `
+                items.map(({ value }) => value);
+                const read = ({ value }: Input) => value;
+            `,
+            { filePath: "fixtures/parameters.ts" }
+        );
+        const diagnostics = result.messages.filter(
+            (message) =>
+                message.ruleId === "collation/no-destructured-parameter"
+        );
+
+        expect(result.fatalErrorCount).toBe(0);
+        expect(diagnostics).toHaveLength(1);
+        expect(diagnostics[0].messageId).toBe("destructureInBody");
+    });
+
     it("requires named JSX handlers, explicit boolean props, and body props destructuring", async () => {
         const eslint = new ESLint({
             overrideConfigFile: true,
             overrideConfig: [
                 ...fullConfig,
-                tseslint.configs.disableTypeChecked,
+                disableTypeChecked,
                 {
                     files: ["**/*.tsx"],
                     languageOptions: { parserOptions: { project: false } },
@@ -631,7 +700,7 @@ describe("eslint config", () => {
             overrideConfigFile: true,
             overrideConfig: [
                 ...fullConfig,
-                tseslint.configs.disableTypeChecked,
+                disableTypeChecked,
                 { rules: { "@typescript-eslint/naming-convention": "off" } },
             ],
         });
@@ -653,7 +722,7 @@ describe("eslint config", () => {
             overrideConfigFile: true,
             overrideConfig: [
                 ...fullConfig,
-                tseslint.configs.disableTypeChecked,
+                disableTypeChecked,
                 { rules: { "@typescript-eslint/naming-convention": "off" } },
             ],
         });
@@ -697,7 +766,7 @@ describe("eslint config", () => {
             overrideConfigFile: true,
             overrideConfig: [
                 ...fullConfig,
-                tseslint.configs.disableTypeChecked,
+                disableTypeChecked,
                 { rules: { "@typescript-eslint/naming-convention": "off" } },
             ],
         };
@@ -769,7 +838,7 @@ describe("eslint config", () => {
             overrideConfigFile: true,
             overrideConfig: [
                 ...fullConfig,
-                tseslint.configs.disableTypeChecked,
+                disableTypeChecked,
                 { rules: { "@typescript-eslint/naming-convention": "off" } },
             ],
         });
@@ -931,6 +1000,7 @@ function createBoundaryLinter() {
         overrideConfigFile: true,
         overrideConfig: [
             ...fullConfig,
+            disableTypeChecked,
             {
                 languageOptions: { parserOptions: { project: false } },
                 rules: {
