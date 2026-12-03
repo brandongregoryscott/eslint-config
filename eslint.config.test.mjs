@@ -423,10 +423,16 @@ describe("eslint config", () => {
         });
 
         expect(result.messages).toEqual([]);
-        expect(result.output).toContain("if (!value) {");
-        expect(result.output).toContain("return;");
-        expect(result.output).toContain("finish();");
-        expect(result.output).toContain("complete();");
+        expect(result.output).toBe(
+            `            function check(value: boolean) {
+                if (!value) {
+                    return;
+                }
+
+                finish();
+                complete();
+            }` + "\n"
+        );
     });
 
     describe("spacing", () => {
