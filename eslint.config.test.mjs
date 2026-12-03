@@ -392,6 +392,43 @@ const testCases = [
 ];
 
 describe("eslint config", () => {
+    it("autofixes guarded branches into early returns", async () => {
+        const source = `
+            function check(value: boolean) {
+                if (value) {
+                    finish();
+                    complete();
+                }
+            }
+        `;
+        const eslint = new ESLint({
+            overrideConfigFile: true,
+            fix: true,
+            overrideConfig: [
+                ...fullConfig,
+                disableTypeChecked,
+                {
+                    languageOptions: { parserOptions: { project: false } },
+                    rules: {
+                        "@typescript-eslint/naming-convention": "off",
+                        "@typescript-eslint/no-unused-vars": "off",
+                        "no-unused-vars": "off",
+                    },
+                },
+            ],
+        });
+
+        const [result] = await eslint.lintText(source, {
+            filePath: "fixtures/early-return.ts",
+        });
+
+        expect(result.messages).toEqual([]);
+        expect(result.output).toContain("if (!value) {");
+        expect(result.output).toContain("return;");
+        expect(result.output).toContain("finish();");
+        expect(result.output).toContain("complete();");
+    });
+
     describe("spacing", () => {
         it("detects missing boundaries, fixes them, and stays stable after Prettier", async () => {
             for (const testCase of testCases) {
