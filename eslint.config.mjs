@@ -1,13 +1,15 @@
 import { defineConfig } from "eslint/config";
+import { fixupConfigRules } from "@eslint/compat";
 import tsEslint from "typescript-eslint";
 import collationPlugin from "eslint-plugin-collation";
-import importPlugin from "eslint-plugin-import";
+import importPlugin from "eslint-plugin-import-x";
 import stylistic from "@stylistic/eslint-plugin";
 import vitest from "@vitest/eslint-plugin";
 import reactPlugin from "eslint-plugin-react";
 import reactHooksPlugin from "eslint-plugin-react-hooks";
 import perfectionistPlugin from "eslint-plugin-perfectionist";
 import packageJsonPlugin from "eslint-plugin-package-json";
+import unicornPlugin from "eslint-plugin-unicorn";
 import * as parserJsonc from "jsonc-eslint-parser";
 
 const DECLARATION_TYPES = [
@@ -229,17 +231,14 @@ const CONFIG = defineConfig([
     },
     {
         files: TYPESCRIPT_FILES,
-        plugins: {
-            react: reactPlugin,
-            "react-hooks": reactHooksPlugin,
-        },
         settings: {
             react: {
                 version: "detect",
             },
         },
         extends: [
-            reactPlugin.configs.flat.recommended,
+            // eslint-plugin-react 7.37.5 still calls legacy rule context methods.
+            ...fixupConfigRules(reactPlugin.configs.flat.recommended),
             reactHooksPlugin.configs.flat.recommended,
         ],
         rules: {
@@ -355,14 +354,23 @@ const CONFIG = defineConfig([
     {
         files: TYPESCRIPT_FILES,
         plugins: {
-            import: importPlugin,
+            "import-x": importPlugin,
         },
         rules: {
-            "import/consistent-type-specifier-style": [
+            "import-x/consistent-type-specifier-style": [
                 "error",
                 "prefer-top-level",
             ],
-            "import/no-duplicates": "error",
+            "import-x/no-duplicates": "error",
+        },
+    },
+    {
+        files: TYPESCRIPT_FILES,
+        plugins: {
+            unicorn: unicornPlugin,
+        },
+        rules: {
+            "unicorn/prefer-early-return": "error",
         },
     },
     {
