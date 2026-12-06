@@ -179,6 +179,13 @@ const CONFIG = defineConfig([
     },
     {
         files: TYPESCRIPT_FILES,
+        ignores: ["**/*.{test,spec}.{ts,tsx}"],
+        rules: {
+            "max-lines": ["error", 500],
+        },
+    },
+    {
+        files: TYPESCRIPT_FILES,
         plugins: {
             "@typescript-eslint": tsEslint.plugin,
         },
@@ -257,6 +264,8 @@ const CONFIG = defineConfig([
             reactHooksPlugin.configs.flat.recommended,
         ],
         rules: {
+            "collation/no-jsx-returning-helpers": "error",
+            "collation/single-component-per-module": "error",
             "react-hooks/exhaustive-deps": "error",
             "react-hooks/rules-of-hooks": "error",
             "react/display-name": "error",

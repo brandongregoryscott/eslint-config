@@ -915,6 +915,71 @@ describe("eslint config", () => {
         ).toBe(true);
     });
 
+    it("reports JSX-returning helpers and multiple components as errors", async () => {
+        const eslint = createBoundaryLinter();
+        const source = await formatSource(`
+            const renderLabel = () => <span>Label</span>;
+
+            const First = () => <div>{renderLabel()}</div>;
+
+            const Second = () => <div />;
+
+            export { First, Second };
+        `);
+
+        const [result] = await eslint.lintText(source, {
+            filePath: "fixtures/components.tsx",
+        });
+
+        expect(result.messages).toEqual([
+            expect.objectContaining({
+                ruleId: "collation/no-jsx-returning-helpers",
+                severity: 2,
+            }),
+            expect.objectContaining({
+                ruleId: "collation/single-component-per-module",
+                severity: 2,
+            }),
+        ]);
+    });
+
+    it("limits TypeScript source files to 500 physical lines", async () => {
+        const eslint = createBoundaryLinter();
+        const source =
+            "// Comment\n\n".repeat(249) + "// Comment\n// Comment\n";
+
+        const [withinLimit] = await eslint.lintText(source, {
+            filePath: "fixtures/source.ts",
+        });
+        const [overLimit] = await eslint.lintText(source + "// Comment\n", {
+            filePath: "fixtures/source.ts",
+        });
+
+        expect(withinLimit.messages).toEqual([]);
+        expect(overLimit.messages).toEqual([
+            expect.objectContaining({ ruleId: "max-lines", severity: 2 }),
+        ]);
+    });
+
+    it.each([
+        "fixtures/source.test.ts",
+        "fixtures/source.spec.tsx",
+        "fixtures/source.integration.test.ts",
+    ])(
+        "exempts %s from the length limit while still linting it",
+        async (filePath) => {
+            const eslint = createBoundaryLinter();
+            const source =
+                "// Comment\n".repeat(500) + 'console.log("test");\n';
+
+            const [result] = await eslint.lintText(source, { filePath });
+
+            expect(result.messages).toEqual([
+                expect.objectContaining({ ruleId: "no-console", severity: 2 }),
+            ]);
+        }
+    );
+
     describe("test boundaries", () => {
         it("requires one outer suite for tests and lifecycle hooks", async () => {
             const eslint = createBoundaryLinter();
