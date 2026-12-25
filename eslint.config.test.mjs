@@ -691,9 +691,9 @@ describe("eslint config", () => {
             ],
         });
         const source = `
-        type Props = { label: string; onSave: () => void };
+        type ExampleProps = { label: string; onSave: () => void };
 
-        const Example = ({ label, onSave }: Props) => (
+        const Example = ({ label, onSave }: ExampleProps) => (
             <>
                 <button disabled onClick={() => onSave()}>{label}</button>
                 <button onClick={onSave} />
@@ -979,6 +979,74 @@ describe("eslint config", () => {
             ]);
         }
     );
+
+    describe("parameter type names", () => {
+        const lintNames = async (source, filePath) => {
+            const [result] = await createBoundaryLinter().lintText(source, {
+                filePath,
+            });
+
+            expect(result.fatalErrorCount).toBe(0);
+
+            return result.messages
+                .filter((message) => message.ruleId === "no-restricted-syntax")
+                .map((message) => message.message);
+        };
+
+        it.each([
+            "function Card(props: CardParams) { return <p />; }",
+            "function Card(props: Props) { return <p />; }",
+            "const Card = (props: CardOptions) => <p />;",
+            "const Card = function (props: CardParams) { return <p />; };",
+            "const Card = memo((props: CardParams) => <p />);",
+            "const Card = React.forwardRef((props: CardParams, ref: CardRef) => <p />);",
+            "const Card = memo(forwardRef((props: CardParams, ref: CardRef) => <p />));",
+        ])("requires XProps for components: %s", async (source) => {
+            expect(await lintNames(source, "fixtures/card.tsx")).toEqual([
+                "Name React component prop types XProps.",
+            ]);
+        });
+
+        it.each([
+            "function readCard(input: CardProps) { return input; }",
+            "function useCard(input: CardProps) { return input; }",
+            "function readCard(id: string, input: CardProps) { return input; }",
+            "function readCard(input: CardProps = {}) { return input; }",
+            "const readCard = (input: CardProps) => input;",
+            "const cards = { read(input: CardProps) { return input; } };",
+            "class Cards { read(input: CardProps) { return input; } }",
+            "class Cards { read = (input: CardProps) => input; }",
+        ])("rejects XProps for other functions: %s", async (source) => {
+            for (const filePath of ["fixtures/card.ts", "fixtures/card.tsx"]) {
+                expect(await lintNames(source, filePath)).toEqual([
+                    expect.stringContaining("XParams or XOptions"),
+                ]);
+            }
+        });
+
+        it.each([
+            "function Card(props: CardProps) { return <p />; }",
+            "function Card(props: PropsWithChildren<CardProps>) { return <p />; }",
+            "function Card(props: React.ComponentProps<'a'>) { return <p />; }",
+            "const Card = forwardRef((props: CardProps, ref: CardRef) => <p />);",
+            "const Card = memo(CardBase, (prev: CardProps, next: CardProps) => prev === next);",
+            "const CARDS = list.map((card: CardData) => card);",
+            "function readCard(input: CardParams) { return input; }",
+            "function renderHook<Props>(props: Props) { return props; }",
+            "function readCard(input: CardOptions, card: SavedCard) { return card; }",
+        ])("allows: %s", async (source) => {
+            expect(await lintNames(source, "fixtures/card.tsx")).toEqual([]);
+        });
+
+        it("ignores PascalCase factories outside TSX", async () => {
+            expect(
+                await lintNames(
+                    "function Inject(options: InjectOptions) { return options; }",
+                    "fixtures/inject.ts"
+                )
+            ).toEqual([]);
+        });
+    });
 
     describe("test boundaries", () => {
         it("requires one outer suite for tests and lifecycle hooks", async () => {

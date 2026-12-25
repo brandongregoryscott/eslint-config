@@ -135,6 +135,62 @@ const SPACING = [
     },
 ];
 
+// PascalCase names; UPPER_CASE constants are not components.
+const COMPONENT_NAME = "/^[A-Z](?=.*[a-z])[A-Za-z0-9]*$/";
+
+const INLINE_FUNCTION = ":matches(ArrowFunctionExpression, FunctionExpression)";
+
+const COMPONENT_WRAPPER =
+    "CallExpression:matches([callee.name=/^(memo|forwardRef)$/], [callee.property.name=/^(memo|forwardRef)$/])";
+
+const COMPONENT_FUNCTION = `:matches(${[
+    `FunctionDeclaration[id.name=${COMPONENT_NAME}]`,
+    `VariableDeclarator[id.name=${COMPONENT_NAME}] > ${INLINE_FUNCTION}`,
+    `${COMPONENT_WRAPPER} > ${INLINE_FUNCTION}:first-child`,
+].join(", ")})`;
+
+// Anonymous callbacks are left alone: memo comparators do receive props.
+const NAMED_FUNCTION = `:matches(${[
+    "FunctionDeclaration[id.name=/^[^A-Z]/]",
+    `VariableDeclarator[id.name=/^[^A-Z]/] > ${INLINE_FUNCTION}`,
+    `Property[key.name=/^[^A-Z]/] > ${INLINE_FUNCTION}`,
+    `PropertyDefinition > ${INLINE_FUNCTION}`,
+    'MethodDefinition[kind!="constructor"] > FunctionExpression',
+].join(", ")})`;
+
+const PARAMETER_TYPE =
+    "TSTypeAnnotation > TSTypeReference > Identifier.typeName";
+
+const RESTRICTED_SYNTAX = [
+    {
+        selector:
+            ":matches(BlockStatement, SwitchCase, StaticBlock) :matches(TSTypeAliasDeclaration, TSInterfaceDeclaration, TSEnumDeclaration)",
+        message: "Declare types, interfaces, and enums at module scope.",
+    },
+    {
+        selector:
+            'JSXAttribute[name.name=/^on[A-Z]/] > JSXExpressionContainer :matches(ArrowFunctionExpression, FunctionExpression, CallExpression[callee.property.name="bind"])',
+        message: "Extract a named handleX event handler before the JSX.",
+    },
+    {
+        selector:
+            "JSXAttribute[name.name=/^on[A-Z]/] > JSXExpressionContainer > Identifier:not([name=/^handle[A-Z]/])",
+        message:
+            "Name local event handlers handleX; forward parent handlers through props.onX.",
+    },
+    {
+        selector: `:matches(${NAMED_FUNCTION} > .params, ${NAMED_FUNCTION} > AssignmentPattern.params > .left) > ${PARAMETER_TYPE}[name=/.Props$/]`,
+        message:
+            "Reserve XProps for React components; name function parameter types XParams or XOptions.",
+    },
+];
+
+// PascalCase functions outside TSX are usually factories or decorators.
+const COMPONENT_PROPS_SYNTAX = {
+    selector: `${COMPONENT_FUNCTION} > :matches(Identifier, ObjectPattern):first-child > ${PARAMETER_TYPE}:not([name=/.Props$|^PropsWith|^Readonly$/])`,
+    message: "Name React component prop types XProps.",
+};
+
 const TYPESCRIPT_FILES = ["**/*.{ts,tsx}"];
 
 const CONFIG = defineConfig([
@@ -275,33 +331,23 @@ const CONFIG = defineConfig([
                 "error",
                 { checkLocalVariables: true, checkInlineFunction: true },
             ],
-            "no-restricted-syntax": [
-                "error",
-                {
-                    selector:
-                        ":matches(BlockStatement, SwitchCase, StaticBlock) :matches(TSTypeAliasDeclaration, TSInterfaceDeclaration, TSEnumDeclaration)",
-                    message:
-                        "Declare types, interfaces, and enums at module scope.",
-                },
-                {
-                    selector:
-                        'JSXAttribute[name.name=/^on[A-Z]/] > JSXExpressionContainer :matches(ArrowFunctionExpression, FunctionExpression, CallExpression[callee.property.name="bind"])',
-                    message:
-                        "Extract a named handleX event handler before the JSX.",
-                },
-                {
-                    selector:
-                        "JSXAttribute[name.name=/^on[A-Z]/] > JSXExpressionContainer > Identifier:not([name=/^handle[A-Z]/])",
-                    message:
-                        "Name local event handlers handleX; forward parent handlers through props.onX.",
-                },
-            ],
+            "no-restricted-syntax": ["error", ...RESTRICTED_SYNTAX],
             "react/jsx-no-constructed-context-values": "error",
             "react/jsx-sort-props": "error",
             "react/self-closing-comp": "error",
             "react/react-in-jsx-scope": "off",
             "react/prop-types": "off",
             "react/no-unescaped-entities": "off",
+        },
+    },
+    {
+        files: ["**/*.tsx"],
+        rules: {
+            "no-restricted-syntax": [
+                "error",
+                ...RESTRICTED_SYNTAX,
+                COMPONENT_PROPS_SYNTAX,
+            ],
         },
     },
     ...SPACING,
