@@ -12,6 +12,7 @@ const disableTypeChecked = {
     rules: {
         ...tseslint.configs.disableTypeChecked.rules,
         "collation/prefer-lodash": "off",
+        "vitest/unbound-method": "off",
     },
 };
 
@@ -565,13 +566,13 @@ describe("eslint config", () => {
     `);
 
         const [fixed] = await combined.lintText(source, {
-            filePath: "fixtures/composition.ts",
+            filePath: "fixtures/reader.ts",
         });
 
         const output = await formatSource(fixed.output ?? source);
 
         const [again] = await combined.lintText(output, {
-            filePath: "fixtures/composition.ts",
+            filePath: "fixtures/reader.ts",
         });
 
         expect(fixed.messages).toEqual([]);
@@ -653,6 +654,66 @@ describe("eslint config", () => {
         expect(diagnostics[0].severity).toBe(2);
         expect(diagnostics[0].message).toContain(testCase.method);
         expect(diagnostics[0].fix.text).toContain('from "lodash"');
+    });
+
+    it.each([
+        {
+            fileName: "typed-fixture.ts",
+            ruleId: "@typescript-eslint/unbound-method",
+        },
+        {
+            fileName: "typed-fixture.test.ts",
+            ruleId: "vitest/unbound-method",
+        },
+    ])("reports unbound static methods in $fileName", async (testCase) => {
+        const [result] = await lintTypedSource(
+            `
+            class Store {
+                static #count = 0;
+
+                static read(): number {
+                    return this.#count;
+                }
+            }
+
+            const read = Store.read;
+
+            export { read };
+            `,
+            testCase.fileName
+        );
+
+        expect(result.fatalErrorCount).toBe(0);
+        expect(
+            result.messages
+                .map((message) => message.ruleId)
+                .filter((ruleId) => ruleId?.endsWith("unbound-method"))
+        ).toEqual([testCase.ruleId]);
+    });
+
+    it("allows static methods passed to vi.mocked and expect", async () => {
+        const [result] = await lintTypedSource(
+            `
+            import { expect, vi } from "vitest";
+
+            class Store {
+                static read(): number {
+                    return 1;
+                }
+            }
+
+            vi.mocked(Store.read).mockReturnValue(2);
+            expect(Store.read).not.toHaveBeenCalled();
+            `,
+            "typed-fixture.test.ts"
+        );
+
+        expect(result.fatalErrorCount).toBe(0);
+        expect(
+            result.messages.filter((message) =>
+                message.ruleId?.endsWith("unbound-method")
+            )
+        ).toEqual([]);
     });
 
     it("allows destructured arrow callbacks while checking assigned arrows", async () => {
@@ -918,29 +979,98 @@ describe("eslint config", () => {
     it("reports JSX-returning helpers and multiple components as errors", async () => {
         const eslint = createBoundaryLinter();
         const source = await formatSource(`
-            const renderLabel = () => <span>Label</span>;
-
             const First = () => <div>{renderLabel()}</div>;
 
             const Second = () => <div />;
+
+            const renderLabel = () => <span>Label</span>;
 
             export { First, Second };
         `);
 
         const [result] = await eslint.lintText(source, {
-            filePath: "fixtures/components.tsx",
+            filePath: "fixtures/first.tsx",
         });
 
         expect(result.messages).toEqual([
             expect.objectContaining({
-                ruleId: "collation/no-jsx-returning-helpers",
-                severity: 2,
-            }),
-            expect.objectContaining({
                 ruleId: "collation/single-component-per-module",
                 severity: 2,
             }),
+            expect.objectContaining({
+                ruleId: "collation/no-jsx-returning-helpers",
+                severity: 2,
+            }),
         ]);
+    });
+
+    it.each([
+        {
+            filePath: "fixtures/userService.ts",
+            ruleId: "collation/consistent-filename-casing",
+            source: "const userService = {}; export { userService };",
+        },
+        {
+            filePath: "fixtures/user-service.ts",
+            ruleId: "collation/export-matches-filename",
+            source: "const other = {}; export { other };",
+        },
+        {
+            filePath: "fixtures/user-service.test.ts",
+            ruleId: "collation/no-array-test-cases",
+            source: 'it.each([["a", 1]])("accepts %s", () => {});',
+        },
+        {
+            filePath: "fixtures/button.ts",
+            ruleId: "collation/no-dependency-reexports",
+            source: 'export { button } from "ui-library";',
+        },
+        {
+            filePath: "fixtures/list.tsx",
+            ruleId: "collation/prefer-conditional-render",
+            source: "const List = (props: ListProps) => <nav>{props.count > 0 ? <a /> : null}</nav>; export { List };",
+        },
+        {
+            filePath: "fixtures/user.ts",
+            ruleId: "collation/sort-module",
+            source: "const user = {}; type User = string; export { user }; export type { User };",
+        },
+    ])("reports $ruleId as an error", async (testCase) => {
+        const [result] = await createBoundaryLinter().lintText(
+            testCase.source,
+            { filePath: testCase.filePath }
+        );
+
+        expect(result.messages).toContainEqual(
+            expect.objectContaining({ ruleId: testCase.ruleId, severity: 2 })
+        );
+    });
+
+    it("requires index files to re-export every sibling module", async () => {
+        const config =
+            await createBoundaryLinter().calculateConfigForFile(
+                "fixtures/index.ts"
+            );
+
+        expect(config.rules["collation/exhaustive-index"][0]).toBe(2);
+    });
+
+    it.each([
+        { filePath: "fixtures/index.ts" },
+        { filePath: "fixtures/user-service.test.tsx" },
+        { filePath: "fixtures/user-service.test-utils.ts" },
+        { filePath: "vitest.config.ts" },
+    ])("allows the filename $filePath", async (testCase) => {
+        const [result] = await createBoundaryLinter().lintText(
+            "const other = {}; export { other };",
+            { filePath: testCase.filePath }
+        );
+
+        expect(
+            result.messages.filter((message) =>
+                message.ruleId?.includes("filename")
+            )
+        ).toEqual([]);
     });
 
     it("limits TypeScript source files to 500 physical lines", async () => {
@@ -1144,8 +1274,8 @@ describe("eslint config", () => {
     });
 });
 
-async function lintTypedSource(source) {
-    const filePath = resolve("packages/common/src/typed-fixture.ts");
+async function lintTypedSource(source, fileName = "typed-fixture.ts") {
+    const filePath = resolve("packages/common/src", fileName);
     // Keep policy fixtures independent of disk caches and application dependencies.
     const compilerOptions = { strict: true, noLib: true, types: [] };
     const host = ts.createCompilerHost(compilerOptions);
