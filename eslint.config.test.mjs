@@ -12,6 +12,7 @@ const disableTypeChecked = {
     rules: {
         ...tseslint.configs.disableTypeChecked.rules,
         "collation/prefer-lodash": "off",
+        "vitest/unbound-method": "off",
     },
 };
 
@@ -655,6 +656,66 @@ describe("eslint config", () => {
         expect(diagnostics[0].fix.text).toContain('from "lodash"');
     });
 
+    it.each([
+        {
+            fileName: "typed-fixture.ts",
+            ruleId: "@typescript-eslint/unbound-method",
+        },
+        {
+            fileName: "typed-fixture.test.ts",
+            ruleId: "vitest/unbound-method",
+        },
+    ])("reports unbound static methods in $fileName", async (testCase) => {
+        const [result] = await lintTypedSource(
+            `
+            class Store {
+                static #count = 0;
+
+                static read(): number {
+                    return this.#count;
+                }
+            }
+
+            const read = Store.read;
+
+            export { read };
+            `,
+            testCase.fileName
+        );
+
+        expect(result.fatalErrorCount).toBe(0);
+        expect(
+            result.messages
+                .map((message) => message.ruleId)
+                .filter((ruleId) => ruleId?.endsWith("unbound-method"))
+        ).toEqual([testCase.ruleId]);
+    });
+
+    it("allows static methods passed to vi.mocked and expect", async () => {
+        const [result] = await lintTypedSource(
+            `
+            import { expect, vi } from "vitest";
+
+            class Store {
+                static read(): number {
+                    return 1;
+                }
+            }
+
+            vi.mocked(Store.read).mockReturnValue(2);
+            expect(Store.read).not.toHaveBeenCalled();
+            `,
+            "typed-fixture.test.ts"
+        );
+
+        expect(result.fatalErrorCount).toBe(0);
+        expect(
+            result.messages.filter((message) =>
+                message.ruleId?.endsWith("unbound-method")
+            )
+        ).toEqual([]);
+    });
+
     it("allows destructured arrow callbacks while checking assigned arrows", async () => {
         const eslint = createBoundaryLinter();
         const [result] = await eslint.lintText(
@@ -1144,8 +1205,8 @@ describe("eslint config", () => {
     });
 });
 
-async function lintTypedSource(source) {
-    const filePath = resolve("packages/common/src/typed-fixture.ts");
+async function lintTypedSource(source, fileName = "typed-fixture.ts") {
+    const filePath = resolve("packages/common/src", fileName);
     // Keep policy fixtures independent of disk caches and application dependencies.
     const compilerOptions = { strict: true, noLib: true, types: [] };
     const host = ts.createCompilerHost(compilerOptions);

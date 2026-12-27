@@ -288,6 +288,7 @@ const CONFIG = defineConfig([
                     allowString: false,
                 },
             ],
+            "@typescript-eslint/unbound-method": "error",
         },
     },
     {
@@ -351,6 +352,15 @@ const CONFIG = defineConfig([
         },
     },
     ...SPACING,
+    {
+        // Allows vi.mocked(Service.method) and expect(Service.method).
+        files: ["**/*.{test,spec}.{ts,tsx}", "**/{test,tests}/**/*.{ts,tsx}"],
+        plugins: { vitest },
+        rules: {
+            "@typescript-eslint/unbound-method": "off",
+            "vitest/unbound-method": "error",
+        },
+    },
     {
         files: ["**/*.{js,mjs,mts,ts,tsx}"],
         ignores: [
