@@ -566,13 +566,13 @@ describe("eslint config", () => {
     `);
 
         const [fixed] = await combined.lintText(source, {
-            filePath: "fixtures/composition.ts",
+            filePath: "fixtures/reader.ts",
         });
 
         const output = await formatSource(fixed.output ?? source);
 
         const [again] = await combined.lintText(output, {
-            filePath: "fixtures/composition.ts",
+            filePath: "fixtures/reader.ts",
         });
 
         expect(fixed.messages).toEqual([]);
@@ -979,29 +979,98 @@ describe("eslint config", () => {
     it("reports JSX-returning helpers and multiple components as errors", async () => {
         const eslint = createBoundaryLinter();
         const source = await formatSource(`
-            const renderLabel = () => <span>Label</span>;
-
             const First = () => <div>{renderLabel()}</div>;
 
             const Second = () => <div />;
+
+            const renderLabel = () => <span>Label</span>;
 
             export { First, Second };
         `);
 
         const [result] = await eslint.lintText(source, {
-            filePath: "fixtures/components.tsx",
+            filePath: "fixtures/first.tsx",
         });
 
         expect(result.messages).toEqual([
             expect.objectContaining({
-                ruleId: "collation/no-jsx-returning-helpers",
-                severity: 2,
-            }),
-            expect.objectContaining({
                 ruleId: "collation/single-component-per-module",
                 severity: 2,
             }),
+            expect.objectContaining({
+                ruleId: "collation/no-jsx-returning-helpers",
+                severity: 2,
+            }),
         ]);
+    });
+
+    it.each([
+        {
+            filePath: "fixtures/userService.ts",
+            ruleId: "collation/consistent-filename-casing",
+            source: "const userService = {}; export { userService };",
+        },
+        {
+            filePath: "fixtures/user-service.ts",
+            ruleId: "collation/export-matches-filename",
+            source: "const other = {}; export { other };",
+        },
+        {
+            filePath: "fixtures/user-service.test.ts",
+            ruleId: "collation/no-array-test-cases",
+            source: 'it.each([["a", 1]])("accepts %s", () => {});',
+        },
+        {
+            filePath: "fixtures/button.ts",
+            ruleId: "collation/no-dependency-reexports",
+            source: 'export { button } from "ui-library";',
+        },
+        {
+            filePath: "fixtures/list.tsx",
+            ruleId: "collation/prefer-conditional-render",
+            source: "const List = (props: ListProps) => <nav>{props.count > 0 ? <a /> : null}</nav>; export { List };",
+        },
+        {
+            filePath: "fixtures/user.ts",
+            ruleId: "collation/sort-module",
+            source: "const user = {}; type User = string; export { user }; export type { User };",
+        },
+    ])("reports $ruleId as an error", async (testCase) => {
+        const [result] = await createBoundaryLinter().lintText(
+            testCase.source,
+            { filePath: testCase.filePath }
+        );
+
+        expect(result.messages).toContainEqual(
+            expect.objectContaining({ ruleId: testCase.ruleId, severity: 2 })
+        );
+    });
+
+    it("requires index files to re-export every sibling module", async () => {
+        const config =
+            await createBoundaryLinter().calculateConfigForFile(
+                "fixtures/index.ts"
+            );
+
+        expect(config.rules["collation/exhaustive-index"][0]).toBe(2);
+    });
+
+    it.each([
+        { filePath: "fixtures/index.ts" },
+        { filePath: "fixtures/user-service.test.tsx" },
+        { filePath: "fixtures/user-service.test-utils.ts" },
+        { filePath: "vitest.config.ts" },
+    ])("allows the filename $filePath", async (testCase) => {
+        const [result] = await createBoundaryLinter().lintText(
+            "const other = {}; export { other };",
+            { filePath: testCase.filePath }
+        );
+
+        expect(
+            result.messages.filter((message) =>
+                message.ruleId?.includes("filename")
+            )
+        ).toEqual([]);
     });
 
     it("limits TypeScript source files to 500 physical lines", async () => {

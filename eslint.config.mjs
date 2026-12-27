@@ -193,6 +193,9 @@ const COMPONENT_PROPS_SYNTAX = {
 
 const TYPESCRIPT_FILES = ["**/*.{ts,tsx}"];
 
+// Tests, test utilities and tool configs are named after what they cover or configure.
+const FILENAME_EXCEPTIONS = ["*.{config,spec,test,test-utils}.*"];
+
 const CONFIG = defineConfig([
     {
         files: TYPESCRIPT_FILES,
@@ -297,8 +300,22 @@ const CONFIG = defineConfig([
             collation: collationPlugin,
         },
         rules: {
+            "collation/consistent-filename-casing": [
+                "error",
+                { casing: "kebab-case", ignore: FILENAME_EXCEPTIONS },
+            ],
+            "collation/exhaustive-index": "error",
+            "collation/export-matches-filename": [
+                "error",
+                {
+                    casing: "kebab-case",
+                    ignore: ["index.*", ...FILENAME_EXCEPTIONS],
+                },
+            ],
             "collation/group-exports": "error",
+            "collation/no-array-test-cases": "error",
             "collation/no-default-export": "error",
+            "collation/no-dependency-reexports": "error",
             "collation/no-destructured-parameter": "error",
             "collation/no-inline-export": "error",
             "collation/no-inline-object-type": "error",
@@ -306,6 +323,7 @@ const CONFIG = defineConfig([
             "collation/prefer-native-private-syntax": "error",
             "collation/sort-dependency-list": "error",
             "collation/sort-exports": "error",
+            "collation/sort-module": "error",
         },
     },
     {
@@ -322,6 +340,7 @@ const CONFIG = defineConfig([
         ],
         rules: {
             "collation/no-jsx-returning-helpers": "error",
+            "collation/prefer-conditional-render": "error",
             "collation/single-component-per-module": "error",
             "react-hooks/exhaustive-deps": "error",
             "react-hooks/rules-of-hooks": "error",
